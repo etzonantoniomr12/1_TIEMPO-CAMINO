@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Diagrama Tiempo-Camino — Control de Obras Viales</title>
+  
+  <!-- SEO & PWA Meta Tags -->
+  <meta name="description" content="Aplicación interactiva de alto rendimiento offline para la gestión de proyectos de carreteras mediante Diagramas Tiempo-Camino (Línea de Balance).">
+  <meta name="theme-color" content="#0F172A">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="shortcut icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  
+  <!-- Cargar Tailwind CSS Local para funcionamiento offline -->
+  <script src="./lib/tailwind.js"></script>
+  
+  <!-- Configuración de Tailwind para Tema Oscuro/Personalizado -->
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              DEFAULT: '#38BDF8',
+              dark: '#0EA5E9',
+            },
+            panel: {
+              light: '#FFFFFF',
+              dark: '#1E293B',
+            },
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Estilos CSS Personalizados para Micro-Interacciones y UI Notion/Linear -->
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    
+    /* Scrollbar minimalista */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.5);
+    }
+
+    /* Transiciones fluidas */
+    .sidebar-transition {
+      transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .main-transition {
+      transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Clases de estado del Sidebar colapsado */
+    .sidebar--collapsed {
+      width: 0px !important;
+      min-width: 0px !important;
+      overflow: hidden;
+      border-right-width: 0px !important;
+    }
+    
+    /* Tooltip Flotante de Ingeniería */
+    #tooltip {
+      position: fixed;
+      z-index: 50;
+      pointer-events: none;
+      transition: opacity 0.15s ease-out, transform 0.15s ease-out;
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    #tooltip.visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .tooltip-card {
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(8px);
+      border-radius: 8px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+      padding: 12px 14px;
+      width: 260px;
+      color: #F8FAFC;
+    }
+    .light-mode .tooltip-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      color: #0F172A;
+    }
+
+    .tooltip-header {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .tooltip-body {
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .tooltip-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      padding-bottom: 4px;
+    }
+    .light-mode .tooltip-row {
+      border-bottom-color: rgba(0, 0, 0, 0.04);
+    }
+    .tooltip-label {
+      color: #94A3B8;
+    }
+    .light-mode .tooltip-label {
+      color: #64748B;
+    }
+    .tooltip-value {
+      font-weight: 500;
+    }
+    .tooltip-rendimiento {
+      border-bottom: none;
+      margin-top: 4px;
+      padding-top: 4px;
+    }
+    .tooltip-value--highlight {
+      color: #38BDF8;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .light-mode .tooltip-value--highlight {
+      color: #0284C7;
+    }
+
+    /* Área de Drop de archivos estilo Notion */
+    .drop-zone {
+      border: 2px dashed rgba(148, 163, 184, 0.25);
+      transition: all 0.2s ease;
+    }
+    .drop-zone:hover, .drag-over {
+      border-color: #38BDF8;
+      background: rgba(56, 189, 248, 0.05);
+    }
+    .light-mode .drop-zone:hover, .light-mode .drag-over {
+      background: rgba(2, 132, 199, 0.03);
+      border-color: #0284C7;
+    }
+
+    /* Estilo para lista de actividades */
+    .activity-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px;
+      border-radius: 6px;
+      transition: all 0.15s ease;
+      border: 1px solid transparent;
+    }
+    .activity-item:hover {
+      background: rgba(255, 255, 255, 0.03);
+      border-color: rgba(255, 255, 255, 0.05);
+    }
+    .light-mode .activity-item:hover {
+      background: rgba(0, 0, 0, 0.02);
+      border-color: rgba(0, 0, 0, 0.04);
+    }
+    .activity-item--hidden {
+      opacity: 0.45;
+    }
+    .activity-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      flex-grow: 1;
+      min-width: 0; /* Para evitar desbordamiento */
+    }
+    .activity-checkbox {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border: 1.5px solid #475569;
+      border-radius: 3px;
+      background-color: transparent;
+      display: inline-grid;
+      place-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.1s ease;
+    }
+    .activity-checkbox:checked {
+      background-color: #38BDF8;
+      border-color: #38BDF8;
+    }
+    .light-mode .activity-checkbox:checked {
+      background-color: #0284C7;
+      border-color: #0284C7;
+    }
+    .activity-checkbox:checked::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      clip-path: polygon(14% 44%, 0 58%, 38% 95%, 100% 16%, 86% 2%, 38% 70%);
+      background-color: #0F172A;
+    }
+    .light-mode .activity-checkbox:checked::before {
+      background-color: #FFFFFF;
+    }
+    .activity-color-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .activity-name {
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .activity-hitos-count {
+      font-size: 10px;
+      color: #64748B;
+      flex-shrink: 0;
+    }
+
+    /* Notificaciones Toast */
+    #notifications {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .toast {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+      border-radius: 6px;
+      padding: 10px 16px;
+      color: #F8FAFC;
+      font-size: 12px;
+      font-weight: 500;
+      min-width: 280px;
+      max-width: 400px;
+      pointer-events: auto;
+      transform: translateY(-20px);
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .light-mode .toast {
+      background: rgba(255, 255, 255, 0.96);
+      border-color: rgba(0, 0, 0, 0.08);
+      color: #0F172A;
+    }
+    .toast--visible {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    .toast--exit {
+      transform: scale(0.9);
+      opacity: 0;
+    }
+    .toast--success { border-left: 3px solid #10B981; }
+    .toast--error { border-left: 3px solid #EF4444; }
+    .toast--warning { border-left: 3px solid #F59E0B; }
+    .toast--info { border-left: 3px solid #3B82F6; }
+    .toast-icon { font-size: 14px; font-weight: bold; }
+    .toast--success .toast-icon { color: #10B981; }
+    .toast--error .toast-icon { color: #EF4444; }
+    .toast--warning .toast-icon { color: #F59E0B; }
+    .toast--info .toast-icon { color: #3B82F6; }
+    .toast-message { flex-grow: 1; }
+    .toast-close {
+      background: none;
+      border: none;
+      color: #94A3B8;
+      cursor: pointer;
+      font-size: 16px;
+      padding: 0 4px;
+    }
+    .toast-close:hover { color: #F8FAFC; }
+    .light-mode .toast-close:hover { color: #0F172A; }
+
+    /* Ocultar flechas (spin buttons) en inputs numéricos, excepto .show-spin */
+    input[type=number]:not(.show-spin)::-webkit-outer-spin-button,
+    input[type=number]:not(.show-spin)::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number]:not(.show-spin) {
+      -moz-appearance: textfield;
+    }
+    
+    /* Mostrar flechas permanentemente para .show-spin */
+    input[type=number].show-spin::-webkit-inner-spin-button,
+    input[type=number].show-spin::-webkit-outer-spin-button {
+      opacity: 1;
+      display: block;
+    }
+    /* Alinear los textos de sugerencia (placeholders) a la izquierda */
+    #data-grid-table input::-webkit-input-placeholder { text-align: left; }
+    #data-grid-table input::-moz-placeholder { text-align: left; }
+    #data-grid-table input:-ms-input-placeholder { text-align: left; }
+    #data-grid-table input::placeholder { text-align: left; }
+
+    /* Ocultar los placeholders al hacer clic (focus) */
+    #data-grid-table input:focus::-webkit-input-placeholder { color: transparent; }
+    #data-grid-table input:focus::-moz-placeholder { color: transparent; }
+    #data-grid-table input:focus:-ms-input-placeholder { color: transparent; }
+    #data-grid-table input:focus::placeholder { color: transparent; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex overflow-hidden">
+
+  <!-- ── PANTALLA DE ACTIVACIÓN (BLOQUEO) ────────────────────────────────── -->
+  <div id="license-overlay" class="fixed inset-0 z-50 bg-slate-900 flex items-center justify-center">
+    <div class="bg-slate-800 p-8 rounded-2xl shadow-2xl border border-slate-700/60 max-w-md w-full flex flex-col gap-6 text-center">
+      <div>
+        <h2 class="text-2xl font-bold text-slate-100 mb-2">Activación Requerida</h2>
+        <p class="text-sm text-slate-400">Su licencia para este mes ha expirado. Envíe el Código 1 al administrador para recibir su clave de activación.</p>
+      </div>
+
+      <div class="bg-slate-900/50 p-4 rounded-xl border border-slate-700">
+        <span class="text-xs font-semibold text-brand uppercase tracking-wider block mb-1">Código 1 (Este Dispositivo)</span>
+        <div class="flex items-center justify-between bg-slate-950 p-3 rounded-lg border border-slate-800">
+          <span id="license-code1" class="text-xl font-mono text-slate-200 tracking-[0.2em] font-bold">CARGANDO...</span>
+          <button id="btn-copy-code1" class="p-2 text-slate-400 hover:text-brand transition rounded-md hover:bg-brand/10" title="Copiar código">
+            <!-- svg copy icon -->
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-3">
+        <label for="license-key" class="text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Clave de Activación</label>
+        <input type="text" id="license-key" class="w-full bg-slate-950 border border-slate-700 focus:border-brand rounded-lg p-3 text-slate-100 font-mono text-center tracking-widest uppercase focus:outline-none" placeholder="INGRESE CLAVE">
+        <p id="license-error" class="text-xs text-rose-500 font-medium hidden">Clave incorrecta.</p>
+      </div>
+
+      <button id="btn-activate" class="w-full py-3 bg-brand hover:bg-brand-dark text-slate-950 font-bold rounded-lg shadow-lg transition">
+        DESBLOQUEAR
+      </button>
+      
+      <p class="text-[10px] text-slate-500 font-medium">Creado por E.A.M.R</p>
+    </div>
+  </div>
+
+  <!-- ── BARRA LATERAL (Panel de control colapsable) ────────────────────────── -->
+  <aside id="sidebar" class="w-80 min-w-80 bg-slate-800/90 border-r border-slate-700/60 flex flex-col sidebar-transition z-20">
+    <!-- Encabezado / Logo -->
+    <header class="p-5 border-b border-slate-700/60 flex items-center justify-between flex-shrink-0">
+      <div class="flex items-center gap-3">
+        <!-- SVG Icono del Logo -->
+        <svg class="w-6 h-6 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 3v18h18"/>
+          <path d="m19 9-5 5-4-4-3 3"/>
+          <circle cx="19" cy="9" r="1" fill="currentColor"/>
+          <circle cx="14" cy="14" r="1" fill="currentColor"/>
+          <circle cx="10" cy="10" r="1" fill="currentColor"/>
+        </svg>
+        <div>
+          <h1 class="text-sm font-semibold tracking-wide text-slate-100">Tiempo-Camino</h1>
+          <span class="text-[10px] text-slate-400 font-medium tracking-wider uppercase">Ingeniería Vial</span>
+        </div>
+      </div>
+      <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        PWA Local
+      </span>
+    </header>
+
+    <!-- Zona de Contenido con scroll -->
+    <div class="flex-grow overflow-y-auto p-5 flex flex-col gap-6">
+      
+      <!-- Carga de Archivos -->
+      <section class="flex flex-col gap-2">
+        <h2 class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Carga de Datos</h2>
+        <div id="btn-load-file" class="drop-zone flex flex-col items-center justify-center p-6 rounded-lg cursor-pointer bg-slate-900/30">
+          <svg class="w-8 h-8 text-slate-500 mb-2" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+          </svg>
+          <span class="text-xs font-medium text-slate-300">Cargar archivo CSV</span>
+          <span class="text-[10px] text-slate-500 mt-1">Suelte o haga clic aquí</span>
+          <input type="file" id="file-input" class="hidden" accept=".csv">
+        </div>
+        <!-- Nombre de archivo cargado -->
+        <div class="flex items-center justify-between text-[11px] text-slate-400 px-1 mt-1">
+          <span>Archivo activo:</span>
+          <span id="loaded-filename" class="font-medium text-slate-200 truncate max-w-[150px]" title="demo_obra_vial.csv">demo_obra_vial.csv</span>
+        </div>
+      </section>
+
+      <!-- Actividades Filtro -->
+      <section class="flex-grow flex flex-col gap-2 min-h-0">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Actividades en Obra</h2>
+        </div>
+        <!-- Lista de Actividades Dinámica -->
+        <div id="activity-list" class="flex-grow overflow-y-auto pr-1 flex flex-col gap-1 border border-slate-700/40 rounded-lg p-2 bg-slate-900/10 min-h-[160px]">
+          <!-- Contenido autogenerado por ui.js -->
+        </div>
+      </section>
+
+      <!-- Alternar Vistas -->
+      <section class="flex flex-col gap-2 flex-shrink-0 border-t border-slate-700/40 pt-4">
+        <h2 class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Vista Activa</h2>
+        <div class="flex gap-1 bg-slate-900/50 p-1 rounded-lg border border-slate-700/40">
+          <button id="tab-chart" class="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md transition duration-200 bg-brand text-slate-950" aria-label="Ver gráfico">
+            Gráfico
+          </button>
+          <button id="tab-data" class="flex-1 py-1.5 px-3 text-xs font-semibold rounded-md transition duration-200 text-slate-400 hover:text-slate-200" aria-label="Ver hoja de datos">
+            Datos
+          </button>
+        </div>
+      </section>
+
+      <!-- Ayuda Rápida -->
+      <section class="p-3 bg-slate-900/40 border border-slate-700/40 rounded-lg flex flex-col gap-2 flex-shrink-0">
+        <h3 class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Atajos e Interacción</h3>
+        <ul class="text-[10px] text-slate-400 flex flex-col gap-1.5 list-none">
+          <li>🖱 <strong class="text-slate-300">Arrastrar:</strong> Desplazar (pan)</li>
+          <li>☸ <strong class="text-slate-300">Rueda:</strong> Zoom global</li>
+          <li>⌨ <strong class="text-slate-300">Shift + Rueda:</strong> Zoom en Eje X</li>
+          <li>⌨ <strong class="text-slate-300">Ctrl + Rueda:</strong> Zoom en Eje Y</li>
+          <li>📱 <strong class="text-slate-300">Pinza táctil:</strong> Zoom táctil</li>
+          <li>⌨ <strong class="text-slate-300">Tecla F:</strong> Ajustar gráfico</li>
+        </ul>
+      </section>
+
+    </div>
+
+    <!-- Pie del Sidebar / Estado Offline -->
+    <footer class="p-4 border-t border-slate-700/60 flex items-center justify-between text-[10px] text-slate-400 bg-slate-900/20 flex-shrink-0">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span class="font-medium">100% Offline-Ready</span>
+      </div>
+      <span>v1.0.0</span>
+    </footer>
+  </aside>
+
+  <!-- Botón flotante para Colapsar/Expandir la Barra Lateral -->
+  <button id="btn-toggle-sidebar" class="fixed top-4 left-[304px] z-30 w-8 h-8 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-lg flex items-center justify-center shadow-lg transition-all duration-300 focus:outline-none" aria-label="Colapsar panel">
+    <span class="toggle-icon text-lg leading-none font-bold">‹</span>
+  </button>
+
+  <!-- ── ÁREA PRINCIPAL (Canvas del Gráfico) ────────────────────────────────── -->
+  <main id="main-area" class="flex-grow h-screen relative flex flex-col z-10 overflow-hidden">
+    
+    <!-- Lienzo del Gráfico (Canvas) -->
+    <div id="canvas-container" class="flex-grow w-full h-full relative cursor-grab active:cursor-grabbing bg-slate-900">
+      <canvas id="main-canvas" class="block w-full h-full"></canvas>
+      
+      <!-- Indicador de coordenadas dinámico en la parte inferior izquierda -->
+      <div id="coord-indicator" class="absolute bottom-16 left-24 px-3 py-1.5 rounded bg-slate-950/80 border border-slate-800 text-[11px] font-semibold text-slate-300 font-mono pointer-events-none tracking-wide shadow-md">
+        <!-- Rellenado dinámicamente por la interacción -->
+      </div>
+    </div>
+
+    <!-- Contenedor de la Hoja de Datos (tipo Excel) -->
+    <div id="grid-container" class="hidden flex-grow w-full h-full flex flex-col bg-slate-900 text-slate-100 z-10 overflow-hidden">
+      <!-- Barra de Herramientas de la Hoja de Datos -->
+      <div class="p-4 border-b border-slate-800 bg-slate-900 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between flex-shrink-0">
+        <div class="flex flex-col gap-1">
+          <span class="text-xs font-semibold text-slate-300 font-medium">Editor de Datos (Sin Títulos de Cabecera en el Archivo)</span>
+          <span class="text-[10px] text-slate-500">
+            *Nota: Al importar un archivo CSV, este NO debe contener fila de títulos. Solo las filas de datos.
+          </span>
+        </div>
+        <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+          <button id="btn-grid-add-row" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold rounded-md transition flex items-center gap-1.5">
+            <span>＋</span> Agregar Fila
+          </button>
+          <button id="btn-grid-export" class="px-3 py-1.5 bg-brand hover:bg-brand-dark text-slate-950 text-xs font-bold rounded-md transition flex items-center gap-1.5">
+            <span>💾</span> Exportar CSV
+          </button>
+          <button id="btn-grid-clear" class="px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-455 text-xs font-semibold rounded-md transition">
+            Limpiar Todo
+          </button>
+        </div>
+      </div>
+      
+      <!-- Contenedor scrollable de la tabla (sin pt-4 para evitar filtraciones de scroll) -->
+      <div class="flex-grow overflow-auto px-4 pb-4">
+        <table class="w-full border-separate border-spacing-0 text-left text-xs font-mono select-text" id="data-grid-table">
+          <thead class="sticky top-0 bg-slate-900 z-10">
+            <tr>
+              <th class="p-2 bg-slate-900 border-t border-b border-l border-r border-slate-800 font-semibold text-slate-500 w-12 text-center select-none">Fila</th>
+              <th class="p-2 bg-slate-900 border-t border-b border-r border-slate-800 font-semibold text-slate-400 w-2/5">Actividad</th>
+              <th class="p-2 bg-slate-900 border-t border-b border-r border-slate-800 font-semibold text-slate-400 w-20 text-center">Hito Orden</th>
+              <th class="p-2 bg-slate-900 border-t border-b border-r border-slate-800 font-semibold text-slate-400 w-28 text-center">Progresiva (m)</th>
+              <th class="p-2 bg-slate-900 border-t border-b border-r border-slate-800 font-semibold text-slate-400 w-36 text-center">Fecha (DD-MM-AAAA)</th>
+              <!-- Fondo del color de la interfaz (bg-slate-900) sin bordes para la columna Acción flotante -->
+              <th class="p-2 bg-slate-900 select-none w-12 border-none"></th>
+            </tr>
+          </thead>
+          <tbody id="data-grid-body" class="bg-slate-900">
+            <!-- Filas autogeneradas por DataGrid en ui.js -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── CONTROLES FLOTANTES EN PANTALLA ─────────────────────────────────── -->
+    <div id="floating-controls" class="absolute bottom-20 right-12 flex items-center gap-2 z-30">
+      <!-- Ajustar Vista -->
+      <button id="btn-fit-view" class="w-10 h-10 bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg shadow-lg flex items-center justify-center text-sm font-semibold transition" title="Ajustar y encuadrar gráfico (Tecla F)">
+        ⛶
+      </button>
+
+      <!-- Zoom In -->
+      <button id="btn-zoom-in" class="w-10 h-10 bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg shadow-lg flex items-center justify-center text-lg font-bold transition" title="Acercar (+)">
+        ＋
+      </button>
+
+      <!-- Zoom Out -->
+      <button id="btn-zoom-out" class="w-10 h-10 bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg shadow-lg flex items-center justify-center text-lg font-bold transition" title="Alejar (-)">
+        －
+      </button>
+
+      <!-- Línea Separadora -->
+      <div class="w-[1px] h-6 bg-slate-700 mx-1"></div>
+
+      <!-- Invertir flujo del Tiempo -->
+      <button id="btn-toggle-time-dir" class="w-10 h-10 bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg shadow-lg flex items-center justify-center text-sm transition" title="Tiempo: fluye hacia arriba" aria-label="Cambiar dirección del tiempo">
+        ⬆
+      </button>
+
+      <!-- Alternar Tema Claro/Oscuro -->
+      <button id="btn-toggle-theme" class="w-10 h-10 bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-lg shadow-lg flex items-center justify-center text-lg transition" title="Alternar tema de color" aria-label="Cambiar a modo claro">
+        ☀
+      </button>
+    </div>
+  </main>
+
+  <!-- ── ELEMENTOS EMERGENTES FLOTANTES ────────────────────────────────────── -->
+  
+  <!-- Tooltip de datos del Hito -->
+  <div id="tooltip" class="hidden">
+    <div class="tooltip-card">
+      <!-- Contenido autogenerado por ui.js -->
+    </div>
+  </div>
+
+  <!-- Contenedor global de Toasts -->
+  <div id="notifications"></div>
+
+  <!-- Carga del Módulo de Entrada de la Aplicación -->
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

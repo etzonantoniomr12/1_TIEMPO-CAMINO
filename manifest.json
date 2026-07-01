@@ -1,0 +1,28 @@
+{
+  "name": "Diagrama Tiempo-Camino",
+  "short_name": "TiempoCamino",
+  "description": "Software de gestión de proyectos viales mediante el método brasileño Diagrama Tiempo-Camino (Diagrama Espacio-Tiempo / Línea de Balance).",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F172A",
+  "theme_color": "#38BDF8",
+  "lang": "es",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [],
+  "categories": ["productivity", "utilities", "business"]
+}
